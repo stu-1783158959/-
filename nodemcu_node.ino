@@ -24,7 +24,8 @@
  */
 
 #include <Arduino.h>
-#include <ESP8266WiFi.h>   // 已包含 WiFiUDP / WiFiClient，无需再单独 include
+#include <ESP8266WiFi.h>   // WiFiClient（esp8266 核心自带）
+#include <WiFiUdp.h>       // WiFiUDP：esp8266 3.x 必须单独 include
 
 /* ==================== 用户必改配置 ==================== */
 
@@ -32,11 +33,11 @@
 #define NODE_ID 1
 
 // 2) WiFi 名称和密码（必须 2.4GHz，ESP8266 不支持 5GHz）
-const char *WIFI_SSID = "你的WiFi名称";
-const char *WIFI_PASS = "你的WiFi密码";
+const char *WIFI_SSID = "miaomiao";
+const char *WIFI_PASS = "3539977299zyk";
 
 // 3) 网关 IP（Ubuntu 虚拟机桥接后的地址；建议给 Ubuntu 配静态 IP 防止变动）
-const char *GATEWAY_IP = "10.217.38.95";
+const char *GATEWAY_IP = "192.168.43.116";
 
 /* ==================== 引脚（两块板完全相同，靠 NODE_ID 区分身份） ==================== */
 // NodeMCU V3 丝印 -> GPIO：D2=GPIO4  D5=GPIO14  D6=GPIO12  D7=GPIO13  A0=ADC0
@@ -301,7 +302,8 @@ void connectWiFi() {
 
 /* ==================== 连接网关 TCP ==================== */
 bool connectGateway() {
-    if (!tcp.connect(GATEWAY_IP, TCP_SERVER_PORT, 3000)) return false;
+    tcp.setTimeout(1500);   // 缩短超时，连不上时尽快返回，避免阻塞过久触发看门狗重启
+    if (!tcp.connect(GATEWAY_IP, TCP_SERVER_PORT)) return false;
     char id[DEV_ID_LEN] = {0};
     strncpy(id, DEV_ID, DEV_ID_LEN);
     uint8_t out[HDR_SIZE + DEV_ID_LEN];
@@ -363,6 +365,7 @@ void setup() {
 
     udp.begin(UDP_DISCOVER_PORT);
     Serial.printf("[UDP] 监听 %d 等待网关广播\n", UDP_DISCOVER_PORT);
+    Serial.printf("[配置] 网关 IP = %s:%d\n", GATEWAY_IP, TCP_SERVER_PORT);
 }
 
 /* ==================== loop ==================== */
@@ -379,7 +382,8 @@ void loop() {
 
     // TCP 断线重连
     if (!tcpConnected || !tcp.connected()) {
-        if (tcp.connect(GATEWAY_IP, TCP_SERVER_PORT, 3000)) {
+        tcp.setTimeout(1500);
+        if (tcp.connect(GATEWAY_IP, TCP_SERVER_PORT)) {
             char id[DEV_ID_LEN] = {0};
             strncpy(id, DEV_ID, DEV_ID_LEN);
             uint8_t out[HDR_SIZE + DEV_ID_LEN];
