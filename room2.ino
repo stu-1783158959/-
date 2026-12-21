@@ -50,9 +50,9 @@ const char *GATEWAY_IP = "192.168.43.11";
 /* ==================== 阈值与联动参数 ==================== */
 #define TEMP_THRESHOLD_X10  300  // 温度报警阈值：30.0℃（放大10倍）
 
-// ★ 烟雾：按原始值判断（>200 报警、≤180 解除，带滞回）
-#define SMOKE_THRESHOLD     200
-#define SMOKE_CLEAR         180
+// ★ 烟雾：按界面显示的原始值判断（>600 报警、≤200 解除，带滞回）
+#define SMOKE_THRESHOLD     600
+#define SMOKE_CLEAR         200
 
 // MQ-2 上电自动校准：前 15 次采样（约 30 秒）取后 5 次均值作清新空气基线
 #define MQ2_CALIB_SAMPLES   15
