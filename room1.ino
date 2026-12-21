@@ -50,9 +50,9 @@ const char *GATEWAY_IP = "192.168.43.11";
 /* ==================== 阈值与联动参数 ==================== */
 #define TEMP_THRESHOLD_X10  300  // 温度报警阈值：30.0℃（放大10倍）
 
-// ★ 烟雾：按界面显示的原始值判断（>600 报警、≤200 解除，带滞回）
-#define SMOKE_THRESHOLD     600
-#define SMOKE_CLEAR         200
+// ★ 烟雾：相对清新基线的增量判断（自适应基线漂移）
+#define SMOKE_RISE_THRESHOLD  600   // 增量 >600（偏大，实测喷气增量约260~330，达不到）
+#define SMOKE_RISE_HYST       20
 
 // MQ-2 上电自动校准：前 15 次采样（约 30 秒）取后 5 次均值作清新空气基线
 #define MQ2_CALIB_SAMPLES   15
@@ -223,8 +223,8 @@ uint16_t readMQ2(uint8_t pin) {
         if (mq2CalibCount >= MQ2_CALIB_SAMPLES) {
             mq2Baseline   = mq2CalibTail / MQ2_CALIB_TAIL;
             mq2Calibrated = true;
-            Serial.printf("[MQ2] 清新基线校准完成 = %d（仅诊断），报警方式：原始值 > %d\n",
-                          mq2Baseline, SMOKE_THRESHOLD);
+            Serial.printf("[MQ2] 清新基线校准完成 = %d，报警方式：原始值-基线 > %d\n",
+                          mq2Baseline, SMOKE_RISE_THRESHOLD);
         } else {
             Serial.printf("[MQ2] 校准中 %d/%d 原始=%d（30秒内勿喷酒精）\n",
                           mq2CalibCount, MQ2_CALIB_SAMPLES, raw);
@@ -263,11 +263,14 @@ void applyCtrl(uint8_t mask) {
 // 已报警时用更宽松的恢复阈值，避免数值在阈值附近抖动导致执行器反复开关。
 static bool checkAlarm(float temp, uint16_t smoke) {
     int t10 = (int)(temp * 10);
+    int rise = (int)smoke - mq2Baseline;   // 相对清新基线的增量
+    if (rise < 0) rise = 0;
+
     if (g_alarmState) {
         return (t10 > TEMP_THRESHOLD_X10 - TEMP_HYST_X10) ||
-               (smoke > SMOKE_CLEAR);   // 原始值 ≤解除线 才恢复
+               (rise > SMOKE_RISE_THRESHOLD - SMOKE_RISE_HYST);  // 增量 ≤30 才解除
     }
-    return (t10 > TEMP_THRESHOLD_X10) || (smoke > SMOKE_THRESHOLD);
+    return (t10 > TEMP_THRESHOLD_X10) || (rise > SMOKE_RISE_THRESHOLD);  // 增量 >60 报警
 }
 
 /* ==================== UDP 发现处理 ==================== */
@@ -426,8 +429,8 @@ void setup() {
     Serial.println("============================================================");
     Serial.printf(" 智慧寝室 NodeMCU 节点启动: ID=%s\n", DEV_ID);
     Serial.println("============================================================");
-    Serial.printf("[MQ2] 上电后前 %d 秒自学习基线（仅诊断）；报警按原始值 > %d\n",
-                  MQ2_CALIB_SAMPLES * 2, SMOKE_THRESHOLD);
+    Serial.printf("[MQ2] 上电后前 %d 秒自学习基线；报警按相对增量 > %d\n",
+                  MQ2_CALIB_SAMPLES * 2, SMOKE_RISE_THRESHOLD);
 
     connectWiFi();
 
